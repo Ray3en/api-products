@@ -56,7 +56,7 @@ test('Products CRUD and JWT auth', async () => {
     email,
     password: 'secret12'
   }).expect(201);
-  assert.ok(register.body.token);
+  assert.ok(register.body.accessToken);
   assert.match(register.headers['set-cookie'][0], /refreshToken=.*HttpOnly/);
 
   const login = await agent.post('/api/auth/login').send({
@@ -65,13 +65,19 @@ test('Products CRUD and JWT auth', async () => {
   }).expect(200);
 
   const me = await request(app).get('/api/auth/me')
-    .set('Authorization', `Bearer ${login.body.token}`)
+    .set('Authorization', `Bearer ${login.body.accessToken}`)
     .expect(200);
   assert.equal(me.body.email, email);
 
+  await request(app).get('/api/auth/check').expect(401);
+  const authCheck = await request(app).get('/api/auth/check')
+    .set('Authorization', `Bearer ${login.body.accessToken}`)
+    .expect(200);
+  assert.equal(authCheck.body.message, 'Вы авторизованы');
+
   const refreshed = await agent.post('/api/auth/refresh').expect(200);
-  assert.ok(refreshed.body.token);
-  assert.notEqual(refreshed.body.token, login.body.token);
+  assert.ok(refreshed.body.accessToken);
+  assert.notEqual(refreshed.body.accessToken, login.body.accessToken);
 
   await agent.post('/api/auth/logout').expect(204);
   await agent.post('/api/auth/refresh').expect(401);

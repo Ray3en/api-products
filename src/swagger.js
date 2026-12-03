@@ -15,6 +15,33 @@ const productPath = {
   parameters: [{ in: 'path', name: 'id', required: true, schema: { type: 'integer', minimum: 1 } }]
 };
 
+const userSchema = {
+  type: 'object',
+  required: ['id', 'name', 'email', 'createdAt'],
+  properties: {
+    id: { type: 'integer', example: 1 },
+    name: { type: 'string', example: 'Иван' },
+    email: { type: 'string', format: 'email', example: 'ivan@example.com' },
+    createdAt: { type: 'string', format: 'date-time' }
+  }
+};
+
+const authResponse = {
+  description: 'Пользователь и access-токен',
+  content: {
+    'application/json': {
+      schema: {
+        type: 'object',
+        required: ['user', 'accessToken'],
+        properties: {
+          user: { $ref: '#/components/schemas/User' },
+          accessToken: { type: 'string', description: 'JWT access-токен для кнопки Authorize' }
+        }
+      }
+    }
+  }
+};
+
 module.exports = {
   openapi: '3.0.3',
   info: { title: 'Products Lesson API', version: '1.0.0', description: 'Учебный CRUD и JWT-авторизация. Маршруты продуктов намеренно публичные.' },
@@ -25,6 +52,7 @@ module.exports = {
   components: {
     securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
+      User: userSchema,
       Product: productSchema,
       ProductList: {
         type: 'object',
@@ -71,10 +99,11 @@ module.exports = {
       patch: { tags: ['Products'], summary: 'Частично изменить продукт', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: productSchema.properties } } } }, responses: { 200: { description: 'Обновлён' } } },
       delete: { tags: ['Products'], summary: 'Удалить продукт', responses: { 204: { description: 'Удалён' }, 404: { description: 'Не найден' } } }
     },
-    '/api/auth/register': { post: { tags: ['Auth'], summary: 'Регистрация', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'email', 'password'], properties: { name: { type: 'string' }, email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 6 } } } } } }, responses: { 201: { description: 'Пользователь и JWT' } } } },
-    '/api/auth/login': { post: { tags: ['Auth'], summary: 'Вход', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string' }, password: { type: 'string' } } } } } }, responses: { 200: { description: 'Пользователь и JWT' }, 401: { description: 'Неверные данные' } } } },
-    '/api/auth/refresh': { post: { tags: ['Auth'], summary: 'Обновить access-токен по HttpOnly cookie', responses: { 200: { description: 'Новый access-токен и обновлённая cookie' }, 401: { description: 'Refresh-токен отсутствует или истёк' } } } },
+    '/api/auth/register': { post: { tags: ['Auth'], summary: 'Регистрация', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'email', 'password'], properties: { name: { type: 'string' }, email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 6 } } } } } }, responses: { 201: authResponse } } },
+    '/api/auth/login': { post: { tags: ['Auth'], summary: 'Вход', description: 'Скопируйте accessToken из ответа, нажмите Authorize сверху страницы и вставьте accessToken без префикса Bearer.', requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string' }, password: { type: 'string' } } } } } }, responses: { 200: authResponse, 401: { description: 'Неверные данные' } } } },
+    '/api/auth/refresh': { post: { tags: ['Auth'], summary: 'Обновить access-токен по HttpOnly cookie', responses: { 200: authResponse, 401: { description: 'Refresh-токен отсутствует или истёк' } } } },
     '/api/auth/logout': { post: { tags: ['Auth'], summary: 'Завершить refresh-сессию', responses: { 204: { description: 'Сессия завершена' } } } },
-    '/api/auth/me': { get: { tags: ['Auth'], summary: 'Текущий пользователь', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Пользователь' }, 401: { description: 'Нет или неверный JWT' } } } }
+    '/api/auth/me': { get: { tags: ['Auth'], summary: 'Текущий пользователь (не обновляет токен)', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Пользователь', content: { 'application/json': { schema: { $ref: '#/components/schemas/User' } } } }, 401: { description: 'Нет или неверный JWT' } } } },
+    '/api/auth/check': { get: { tags: ['Auth'], summary: 'Проверить авторизацию', security: [{ bearerAuth: [] }], responses: { 200: { description: 'Пользователь авторизован', content: { 'application/json': { schema: { type: 'object', properties: { message: { type: 'string', example: 'Вы авторизованы' } } } } } }, 401: { description: 'Нет или неверный JWT' } } } }
   }
 };

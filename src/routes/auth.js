@@ -47,7 +47,7 @@ function issueRefreshToken(userId, res) {
 
 function issueSession(user, res) {
   issueRefreshToken(user.id, res);
-  return { user: publicUser(user), token: signToken(user) };
+  return { user: publicUser(user), accessToken: signToken(user) };
 }
 
 router.post('/register', async (req, res) => {
@@ -107,6 +107,10 @@ router.get('/me', authRequired, (req, res) => {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.sub);
   if (!user) return res.status(404).json({ message: 'Пользователь не найден' });
   res.json(publicUser(user));
+});
+
+router.get('/check', authRequired, (req, res) => {
+  res.json({ message: 'Вы авторизованы' });
 });
 
 module.exports = router;
