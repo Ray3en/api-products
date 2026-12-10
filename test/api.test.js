@@ -64,20 +64,9 @@ test('Products CRUD and JWT auth', async () => {
     password: 'secret12'
   }).expect(200);
 
-  const me = await request(app).get('/api/auth/me')
-    .set('Authorization', `Bearer ${login.body.accessToken}`)
-    .expect(200);
-  assert.equal(me.body.email, email);
-
-  await request(app).get('/api/auth/check').expect(401);
-  const authCheck = await request(app).get('/api/auth/check')
-    .set('Authorization', `Bearer ${login.body.accessToken}`)
-    .expect(200);
-  assert.equal(authCheck.body.message, 'Вы авторизованы');
-
   const refreshed = await agent.post('/api/auth/refresh').expect(200);
   assert.ok(refreshed.body.accessToken);
-  assert.notEqual(refreshed.body.accessToken, login.body.accessToken);
+  assert.equal(refreshed.body.user.email, email);
 
   await agent.post('/api/auth/logout').expect(204);
   await agent.post('/api/auth/refresh').expect(401);

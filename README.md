@@ -95,13 +95,14 @@ GET /api/products?page=2&limit=10&search=кружка&minPrice=500&maxPrice=5000
 | Метод | URL | Действие |
 | --- | --- | --- |
 | POST | `/api/auth/register` | регистрация |
-| POST | `/api/auth/login` | вход и получение JWT |
-| GET | `/api/auth/me` | данные текущего пользователя |
+| POST | `/api/auth/login` | вход, access-токен в ответе и refresh-токен в HttpOnly cookie |
+| POST | `/api/auth/refresh` | новый access-токен и пользователь по HttpOnly cookie |
+| POST | `/api/auth/logout` | удалить refresh-токен из cookie |
 
-Для `/api/auth/me` передайте заголовок:
+Для защищённых маршрутов передайте access-токен в заголовке:
 
 ```text
 Authorization: Bearer <token>
 ```
 
-Перед реальным использованием замените `JWT_SECRET` в `.env` на длинную случайную строку.
+Перед реальным использованием замените `JWT_SECRET` и `JWT_REFRESH_SECRET` в `.env` на разные длинные случайные строки.

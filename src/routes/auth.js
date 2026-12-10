@@ -1,9 +1,7 @@
 const express = require('express');
-const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { db } = require('../db');
-const { authRequired } = require('../middleware/auth');
 
 const router = express.Router();
 const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, createdAt: user.created_at });
@@ -13,14 +11,14 @@ const parseDuration = (value, fallback) => {
   const match = String(value || '').trim().match(/^(\d+)([smhd])$/i);
   return match ? Number(match[1]) * durationUnits[match[2].toLowerCase()] : fallback;
 };
-const signToken = (user) => jwt.sign(
-  { sub: user.id, email: user.email, jti: crypto.randomUUID() },
+const signAccessToken = (user) => jwt.sign(
+  { sub: user.id, email: user.email },
   process.env.JWT_SECRET || 'dev-secret-change-me',
   { expiresIn: accessTokenLifetime }
 );
 const refreshLifetimeMs = parseDuration(process.env.JWT_REFRESH_EXPIRES_IN, 30 * 86_400_000);
 const refreshCookie = 'refreshToken';
-const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+const refreshSecret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET || 'dev-refresh-secret-change-me';
 const cookieOptions = {
   httpOnly: true,
   sameSite: 'lax',
@@ -38,16 +36,15 @@ function readCookie(req, name) {
 }
 
 function issueRefreshToken(userId, res) {
-  const token = crypto.randomBytes(48).toString('base64url');
-  const expiresAt = new Date(Date.now() + refreshLifetimeMs).toISOString();
-  db.prepare('INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-    .run(hashToken(token), userId, expiresAt);
+  const token = jwt.sign({ sub: userId, type: 'refresh' }, refreshSecret, {
+    expiresIn: Math.floor(refreshLifetimeMs / 1000)
+  });
   res.cookie(refreshCookie, token, cookieOptions);
 }
 
 function issueSession(user, res) {
   issueRefreshToken(user.id, res);
-  return { user: publicUser(user), accessToken: signToken(user) };
+  return { user: publicUser(user), accessToken: signAccessToken(user) };
 }
 
 router.post('/register', async (req, res) => {
@@ -78,39 +75,23 @@ router.post('/refresh', (req, res) => {
   const token = readCookie(req, refreshCookie);
   if (!token) return res.status(401).json({ message: 'Refresh-токен отсутствует' });
 
-  const tokenHash = hashToken(token);
-  const session = db.prepare(`
-    SELECT refresh_tokens.user_id, refresh_tokens.expires_at, users.*
-    FROM refresh_tokens
-    JOIN users ON users.id = refresh_tokens.user_id
-    WHERE refresh_tokens.token_hash = ?
-  `).get(tokenHash);
+  try {
+    const payload = jwt.verify(token, refreshSecret);
+    if (payload.type !== 'refresh') throw new Error('Неверный тип токена');
 
-  db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?').run(tokenHash);
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(payload.sub);
+    if (!user) throw new Error('Пользователь не найден');
 
-  if (!session || new Date(session.expires_at).getTime() <= Date.now()) {
+    return res.json(issueSession(user, res));
+  } catch {
     res.clearCookie(refreshCookie, { ...cookieOptions, maxAge: undefined });
     return res.status(401).json({ message: 'Refresh-токен недействителен или истёк' });
   }
-
-  res.json(issueSession(session, res));
 });
 
 router.post('/logout', (req, res) => {
-  const token = readCookie(req, refreshCookie);
-  if (token) db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?').run(hashToken(token));
   res.clearCookie(refreshCookie, { ...cookieOptions, maxAge: undefined });
   res.status(204).end();
-});
-
-router.get('/me', authRequired, (req, res) => {
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.sub);
-  if (!user) return res.status(404).json({ message: 'Пользователь не найден' });
-  res.json(publicUser(user));
-});
-
-router.get('/check', authRequired, (req, res) => {
-  res.json({ message: 'Вы авторизованы' });
 });
 
 module.exports = router;
